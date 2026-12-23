@@ -1,0 +1,91 @@
+:root {
+	color-scheme: light dark;
+	--bg: light-dark(#8fd3d8, #0c3237);
+	--ink: light-dark(#0b2b30, #eefafa);
+	--board: light-dark(#fff, #174a50);
+	--line: light-dark(#d3e6e8, #2c666d);
+	--soft: light-dark(#4a686c, #b4d3d6);
+	--btn: light-dark(#0b2b30, #eefafa);
+	--btn-ink: light-dark(#fff, #0b2b30);
+	--bad: light-dark(#b3261e, #ffb4ab);
+}
+* {
+	box-sizing: border-box;
+	min-width: 0;
+}
+body {
+	margin: 0;
+	background: var(--bg);
+	color: var(--ink);
+	font: 400 16px/1.45 'Fredoka Variable', 'Trebuchet MS', sans-serif;
+}
+h1,
+h2,
+p {
+	margin: 0;
+}
+h1 {
+	font-size: clamp(30px, 6vw, 46px);
+	font-weight: 600;
+	line-height: 1.05;
+}
+h2 {
+	font-size: 24px;
+	font-weight: 600;
+	line-height: 1.15;
+}
+button,
+.button {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-width: 44px;
+	min-height: 44px;
+	padding: 8px 16px;
+	border: 0;
+	border-radius: 22px;
+	background: var(--btn);
+	color: var(--btn-ink);
+	font: inherit;
+	font-weight: 500;
+	text-decoration: none;
+	cursor: pointer;
+}
+.light {
+	background: var(--board);
+	color: var(--ink);
+}
+input,
+select,
+textarea {
+	width: 100%;
+	min-height: 44px;
+	padding: 9px 12px;
+	border: 2px solid var(--line);
+	border-radius: 12px;
+	background: transparent;
+	color: inherit;
+	font: inherit;
+}
+option {
+	color: CanvasText;
+	background: Canvas;
+}
+:focus-visible {
+	outline: 3px solid var(--ink);
+	outline-offset: 2px;
+}
+section {
+	margin-bottom: 16px;
+	padding: clamp(14px, 3vw, 30px);
+	border-radius: 26px;
+	background: var(--board);
+}
+.soft {
+	color: var(--soft);
+}
+.error {
+	margin-block: 10px;
+	color: var(--bad);
+	font-weight: 500;
+}
