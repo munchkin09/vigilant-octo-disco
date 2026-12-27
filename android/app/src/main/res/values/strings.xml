@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Planificador</string>
+    <string name="title_activity_main">Planificador</string>
+    <string name="package_name">dev.munchkin09.planificador</string>
+    <string name="custom_url_scheme">dev.munchkin09.planificador</string>
+</resources>
