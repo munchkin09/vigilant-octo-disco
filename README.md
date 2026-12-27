@@ -10,7 +10,7 @@ SvelteKit y TypeScript 7 en Cloudflare Workers, con D1 como base de datos y acce
 
 ```sh
 npm install
-cp .env.example .env   # rellena los tres valores
+cp .env.example .env   # rellena los valores
 npm run db:local       # crea la base de datos local
 npm run dev            # http://localhost:5173
 ```
@@ -28,6 +28,12 @@ aplicación compilada en el entorno de Workers.
 El despliegue crea la base de datos la primera vez y aplica las migraciones de `migrations/`.
 Necesita estos secretos en el repositorio: `CLOUDFLARE_API_TOKEN` (con permiso para editar Workers y
 D1), `CLOUDFLARE_ACCOUNT_ID`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` y `ADMIN_EMAIL`.
+
+Opcional: `FIREBASE_SERVICE_ACCOUNT`, para enviar avisos a las apps.
+
+## Apps de iOS y Android
+
+La misma web, empaquetada con Capacitor y con avisos push. Todo en [docs/movil.md](docs/movil.md).
 
 ## Acceso
 

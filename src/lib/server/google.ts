@@ -2,14 +2,20 @@
 const AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
 const TOKEN_URL = 'https://oauth2.googleapis.com/token';
 
-const base64url = (bytes: Uint8Array) =>
+export const base64url = (bytes: Uint8Array) =>
 	btoa(String.fromCharCode(...bytes))
 		.replace(/\+/g, '-')
 		.replace(/\//g, '_')
 		.replace(/=+$/, '');
 export const randomToken = () => base64url(crypto.getRandomValues(new Uint8Array(32)));
 
-export type Attempt = { state: string; nonce: string; verifier: string };
+/** `app` es el reto de la app móvil cuando el acceso empieza en ella. */
+export type Attempt = { state: string; nonce: string; verifier: string; app?: string };
+/** Reto PKCE (S256) de un verificador. */
+export const challengeOf = async (verifier: string) =>
+	base64url(
+		new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)))
+	);
 export const newAttempt = (): Attempt => ({
 	state: randomToken(),
 	nonce: randomToken(),
@@ -17,7 +23,6 @@ export const newAttempt = (): Attempt => ({
 });
 
 export async function authUrl(clientId: string, redirectUri: string, attempt: Attempt) {
-	const challenge = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(attempt.verifier));
 	const url = new URL(AUTH_URL);
 	url.search = new URLSearchParams({
 		client_id: clientId,
@@ -26,7 +31,7 @@ export async function authUrl(clientId: string, redirectUri: string, attempt: At
 		scope: 'openid email profile',
 		state: attempt.state,
 		nonce: attempt.nonce,
-		code_challenge: base64url(new Uint8Array(challenge)),
+		code_challenge: await challengeOf(attempt.verifier),
 		code_challenge_method: 'S256',
 		prompt: 'select_account'
 	}).toString();

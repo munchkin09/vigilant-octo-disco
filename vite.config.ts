@@ -1,6 +1,21 @@
+import { copyFileSync, renameSync } from 'node:fs';
+import { join } from 'node:path';
+import { getWorkerBundleDir } from '@cloudflare/build-output-utils';
 import adapter from '@sveltejs/adapter-cloudflare';
 import { sveltekit } from '@sveltejs/kit/vite';
 import { defineConfig } from 'vitest/config';
+
+const cloudflare = adapter();
+/** El adaptador, con la entrada de scripts/worker.js para las tareas programadas. */
+const withSchedule: typeof cloudflare = {
+	...cloudflare,
+	async adapt(builder) {
+		await cloudflare.adapt(builder);
+		const dir = getWorkerBundleDir(import.meta.dirname);
+		renameSync(join(dir, 'index.js'), join(dir, 'sveltekit.js'));
+		copyFileSync('scripts/worker.js', join(dir, 'index.js'));
+	}
+};
 
 export default defineConfig({
 	plugins: [
@@ -20,7 +35,7 @@ export default defineConfig({
 					'frame-ancestors': ['none']
 				}
 			},
-			adapter: adapter()
+			adapter: withSchedule
 		})
 	],
 	test: { include: ['tests/**/*.test.ts'] }

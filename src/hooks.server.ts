@@ -4,7 +4,14 @@ import type { Handle } from '@sveltejs/kit/hooks';
 import { SESSION } from '#lib/server/cookies.ts';
 import { sameEmail, sessionPerson } from '#lib/server/db.ts';
 
-const PUBLIC = new Set(['/entrar', '/auth/google']);
+const PUBLIC = new Set([
+	'/entrar',
+	'/entrar/app',
+	'/auth/google',
+	'/auth/app',
+	'/auth/app/canje',
+	'/tareas/avisos' // Solo responde al programador del propio Worker.
+]);
 
 export const handle: Handle = async ({ event, resolve }) => {
 	const token = event.cookies.get(SESSION);

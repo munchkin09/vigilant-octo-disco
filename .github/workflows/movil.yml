@@ -1,0 +1,137 @@
+name: Apps móviles
+
+# En cada PR se comprueba que las dos apps compilan, sin secretos ni firma.
+# Las versiones para instalar se lanzan a mano desde Actions, siempre desde main.
+on:
+  pull_request:
+    paths:
+      - 'android/**'
+      - 'ios/**'
+      - 'movil/**'
+      - 'capacitor.config.js'
+      - 'package-lock.json'
+      - 'scripts/firebase-de-prueba.mjs'
+      - '.github/workflows/movil.yml'
+  workflow_dispatch:
+    inputs:
+      entorno:
+        description: Web que abre la app
+        type: choice
+        options: [dev, production]
+        default: dev
+      plataforma:
+        description: Qué compilar
+        type: choice
+        options: [las dos, android, ios]
+        default: las dos
+      entrega_android:
+        description: Android - a Google Play, o .aab para descargar (la primera subida a Play es a mano)
+        type: choice
+        options: [play, descarga]
+        default: play
+
+permissions:
+  contents: read
+
+concurrency:
+  group: movil-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  comprobar-android:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    env:
+      APP_URL: https://planificador.example.com
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm }
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: 21, cache: gradle }
+      - run: npm ci
+      - run: node scripts/firebase-de-prueba.mjs
+      - run: npx cap sync android
+      - run: ./gradlew --no-daemon assembleRelease
+        working-directory: android
+
+  comprobar-ios:
+    if: github.event_name == 'pull_request'
+    runs-on: xcode-27
+    env:
+      APP_URL: https://planificador.example.com
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: node scripts/firebase-de-prueba.mjs
+      - run: npx cap sync ios
+      - name: Compilar para el simulador
+        working-directory: ios/App
+        run: >
+          xcodebuild build -quiet -project App.xcodeproj -scheme App -configuration Debug
+          -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO
+
+  android:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.plataforma != 'ios'
+    runs-on: ubuntu-latest
+    env:
+      APP_URL: ${{ inputs.entorno == 'production' && secrets.APP_URL_PRO || secrets.APP_URL_DEV }}
+      NUMERO_BUILD: ${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm }
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: 21 }
+      - run: npm ci
+      - name: Preparar Firebase y la clave de subida
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          : "${GOOGLE_SERVICES_JSON:?Falta el secreto}" "${ANDROID_KEYSTORE_BASE64:?Falta el secreto}"
+          printf '%s' "$GOOGLE_SERVICES_JSON" > android/app/google-services.json
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/subida.jks"
+      - run: npx cap sync android
+      - run: ./gradlew --no-daemon bundleRelease
+        working-directory: android
+        env:
+          ANDROID_KEYSTORE: ${{ runner.temp }}/subida.jks
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+      - if: inputs.entrega_android == 'play'
+        run: node scripts/subir-play.mjs android/app/build/outputs/bundle/release/app-release.aab
+        env:
+          PLAY_SERVICE_ACCOUNT: ${{ secrets.PLAY_SERVICE_ACCOUNT }}
+      # El repositorio es público y sus descargas también: por eso solo dura un día.
+      - if: inputs.entrega_android == 'descarga'
+        uses: actions/upload-artifact@v7
+        with:
+          name: planificador-android
+          path: android/app/build/outputs/bundle/release/app-release.aab
+          retention-days: 1
+
+  ios:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.plataforma != 'android'
+    runs-on: xcode-27
+    env:
+      APP_URL: ${{ inputs.entorno == 'production' && secrets.APP_URL_PRO || secrets.APP_URL_DEV }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - name: Compilar, firmar y subir a TestFlight
+        run: bash scripts/subir-testflight.sh
+        env:
+          NUMERO_BUILD: ${{ github.run_number }}
+          GOOGLE_SERVICE_INFO_PLIST: ${{ secrets.GOOGLE_SERVICE_INFO_PLIST }}
+          IOS_CERT_P12_BASE64: ${{ secrets.IOS_CERT_P12_BASE64 }}
+          IOS_CERT_PASSWORD: ${{ secrets.IOS_CERT_PASSWORD }}
+          IOS_PROFILE_BASE64: ${{ secrets.IOS_PROFILE_BASE64 }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}

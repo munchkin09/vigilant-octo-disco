@@ -1,6 +1,8 @@
 import { env } from 'cloudflare:workers';
+import { error } from '@sveltejs/kit';
 import { attempt } from '#lib/server/action.ts';
-import { listPeople, markDay, repeatPreviousWeek, saveNote, weekEntries } from '#lib/server/db.ts';
+import { sendTo } from '#lib/server/reminders.ts';
+import { listPeople, markDay, personDevices, repeatPreviousWeek, saveNote, weekEntries } from '#lib/server/db.ts';
 import { isDay, monday, todayInMadrid } from '#lib/week.ts';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -32,6 +34,15 @@ export const actions: Actions = {
 		return attempt(() =>
 			saveNote(env.DB, locals.person!.id, form.get('dia'), String(form.get('nota') ?? ''))
 		);
+	},
+	probar: async ({ locals }) => {
+		if (!locals.isAdmin) error(403, 'Solo el admin puede probar los avisos.');
+		const sent = await sendTo(env.DB, env.FIREBASE_SERVICE_ACCOUNT, await personDevices(env.DB, locals.person!.id), {
+			title: 'Aviso de prueba',
+			body: 'Los avisos funcionan en este móvil.',
+			url: '/'
+		});
+		return { notice: sent ? 'Aviso enviado.' : 'No se ha podido enviar: revisa los registros del Worker.' };
 	},
 	repetir: async ({ request, locals }) => {
 		const form = await request.formData();

@@ -25,3 +25,12 @@ vite.config.ts.timestamp-*
 
 .dev.vars
 secrets.json
+
+# Firebase y firma de las apps: llegan por secretos de GitHub
+google-services.json
+GoogleService-Info.plist
+*.jks
+*.keystore
+*.p8
+*.p12
+*.mobileprovision

@@ -39,6 +39,8 @@ const dir = mkdtempSync(join(tmpdir(), 'planificador-'));
 try {
 	const file = join(dir, 'secrets.json');
 	const values = Object.fromEntries(SECRETS.map((key) => [key, process.env[key]]));
+	// Opcional: sin ella todo funciona, pero no se envían avisos al móvil.
+	values.FIREBASE_SERVICE_ACCOUNT = process.env.FIREBASE_SERVICE_ACCOUNT || '{}';
 	writeFileSync(file, JSON.stringify(values), { mode: 0o600 });
 	console.log(cf('deploy', '--prebuilt', '--secrets-file', file));
 } finally {

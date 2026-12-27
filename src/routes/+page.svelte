@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
+	import Avisos from '#lib/Avisos.svelte';
 	import { personColor } from '#lib/colors.ts';
 	import { DAY_NAMES, NOTE_MAX, addDays, dayNumber, monday, weekDays, weekTitle } from '#lib/week.ts';
 	import type { PageProps } from './$types';
@@ -48,6 +49,7 @@
 	</div>
 </header>
 
+{#if data.native}<Avisos isAdmin={data.isAdmin} notice={form?.notice} />{/if}
 {#if form?.message}<p class="error" role="alert">{form.message}</p>{/if}
 
 <section>

@@ -1,10 +1,17 @@
 <script lang="ts">
 	import '@fontsource-variable/fredoka';
 	import '../app.css';
+	import { onMount } from 'svelte';
+	import { goto } from '$app/navigation';
+	import { startApp } from '#lib/native.ts';
 	import favicon from '#lib/assets/favicon.svg';
 	import type { LayoutProps } from './$types';
 
 	let { children, data }: LayoutProps = $props();
+
+	onMount(() => {
+		if (data.native) startApp(!!data.me, goto);
+	});
 </script>
 
 <svelte:head>
@@ -28,7 +35,8 @@
 	main {
 		max-width: 1080px;
 		margin: auto;
-		padding: 12px 16px 48px;
+		padding: calc(12px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right))
+			calc(48px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left));
 	}
 	nav {
 		display: flex;

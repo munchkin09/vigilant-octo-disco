@@ -1,17 +1,21 @@
-import { readFileSync } from 'node:fs';
+import { generateKeyPairSync } from 'node:crypto';
+import { readFileSync, readdirSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { beforeEach, describe, expect, test } from 'vitest';
 import {
-	UserError, addPerson, createSession, findAllowed, history, listPeople, markDay,
-	repeatPreviousWeek, saveNote, sessionPerson, updatePerson, weekEntries
+	UserError, addPerson, createAppLogin, createSession, deleteSession, findAllowed, history, listPeople,
+	markDay, personDevices, redeemAppLogin, repeatPreviousWeek, saveDevice, saveNote, sessionPerson,
+	updatePerson, weekEntries
 } from '../src/lib/server/db.ts';
 import { authUrl, exchangeCode, newAttempt, readIdToken } from '../src/lib/server/google.ts';
+import { dueReminder, sendTo } from '../src/lib/server/reminders.ts';
 import { addDays, isDay, monday, todayInMadrid, weekTitle } from '../src/lib/week.ts';
 
-/** Lo justo de la interfaz de D1 sobre el SQLite de Node, con la migración real. */
+/** Lo justo de la interfaz de D1 sobre el SQLite de Node, con las migraciones reales. */
 function fakeD1() {
 	const sqlite = new DatabaseSync(':memory:');
-	sqlite.exec(readFileSync('migrations/0001_inicial.sql', 'utf8'));
+	for (const file of readdirSync('migrations').sort())
+		sqlite.exec(readFileSync(`migrations/${file}`, 'utf8'));
 	const prepare = (sql: string, args: (string | number)[] = []) => ({
 		bind: (...a: (string | number)[]) => prepare(sql, a),
 		run: async () => sqlite.prepare(sql).run(...args),
@@ -137,5 +141,71 @@ describe('Google', () => {
 		}) as unknown as typeof fetch;
 		const got = await exchangeCode({ id: 'cliente', secret: 's' }, 'https://app.example/auth/google', 'c', a, fetcher);
 		expect(got.email).toBe('ana@example.com');
+	});
+});
+
+describe('app móvil', () => {
+	test('el código de acceso solo sirve una vez y para la app que lo pidió', async () => {
+		const code = await createAppLogin(db, 2, 'reto');
+		expect(await redeemAppLogin(db, code, 'otro')).toBeUndefined();
+		expect(await redeemAppLogin(db, code, 'reto')).toBe(2);
+		expect(await redeemAppLogin(db, code, 'reto')).toBeUndefined();
+	});
+	test('el móvil deja de recibir avisos al salir o al dar de baja', async () => {
+		const first = await createSession(db, 2);
+		await saveDevice(db, first.token, 'movil');
+		expect(await personDevices(db, 2)).toEqual(['movil']);
+		await deleteSession(db, first.token);
+		expect(await personDevices(db, 2)).toEqual([]);
+
+		await saveDevice(db, (await createSession(db, 2)).token, 'movil');
+		await updatePerson(db, 2, { name: 'Ana', email: 'ana@example.com', active: false }, ADMIN);
+		expect(await personDevices(db, 2)).toEqual([]);
+	});
+	test('si otra persona entra en el mismo móvil, los avisos pasan a ser suyos', async () => {
+		await saveDevice(db, (await createSession(db, 2)).token, 'movil');
+		await saveDevice(db, (await createSession(db, 1)).token, 'movil');
+		expect(await personDevices(db, 2)).toEqual([]);
+		expect(await personDevices(db, 1)).toEqual(['movil']);
+	});
+});
+
+describe('recordatorios', () => {
+	beforeEach(async () => {
+		await saveDevice(db, (await createSession(db, 1)).token, 'admin');
+		await saveDevice(db, (await createSession(db, 2)).token, 'ana');
+	});
+	test('el domingo a las 19 avisa a quien no ha previsto nada, en invierno y en verano', async () => {
+		await markDay(db, 1, '2026-12-30', true, '2026-12-27');
+		const winter = await dueReminder(db, new Date('2026-12-27T18:00:00Z'));
+		expect(winter).toMatchObject({ fids: ['ana'], notice: { url: '/?semana=2026-12-28' } });
+		expect((await dueReminder(db, new Date('2026-07-05T17:00:00Z')))?.notice.url).toBe('/?semana=2026-07-06');
+		expect(await dueReminder(db, new Date('2026-12-27T17:00:00Z'))).toBeNull();
+		expect(await dueReminder(db, new Date('2026-12-26T18:00:00Z'))).toBeNull();
+	});
+	test('a las 21 avisa a quien lo tenía previsto y no lo ha confirmado', async () => {
+		for (const id of [1, 2]) await markDay(db, id, TODAY, true, '2026-12-22');
+		await markDay(db, 1, TODAY, true, TODAY);
+		expect((await dueReminder(db, new Date(`${TODAY}T20:00:00Z`)))?.fids).toEqual(['ana']);
+	});
+	test('envía por Firebase y olvida los móviles sin la app', async () => {
+		const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
+		const account = JSON.stringify({
+			project_id: 'proyecto', client_email: 'x@example.com',
+			private_key: privateKey.export({ type: 'pkcs8', format: 'pem' })
+		});
+		const fetcher = (async (to: string, init: RequestInit) => {
+			if (to.includes('oauth2')) return Response.json({ access_token: 't' });
+			expect(to).toBe('https://fcm.googleapis.com/v1/projects/proyecto/messages:send');
+			const { message } = JSON.parse(init.body as string);
+			return message.fid === 'ana'
+				? new Response('{"errorCode":"UNREGISTERED"}', { status: 404 })
+				: Response.json({});
+		}) as unknown as typeof fetch;
+		const notice = { title: 't', body: 'b', url: '/' };
+		expect(await sendTo(db, account, ['admin', 'ana'], notice, fetcher)).toBe(1);
+		expect(await personDevices(db, 2)).toEqual([]);
+		expect(await personDevices(db, 1)).toEqual(['admin']);
+		expect(await sendTo(db, '{}', ['admin'], notice, fetcher)).toBe(0);
 	});
 });
